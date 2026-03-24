@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FPL Scout — Player Comparison Tool</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --green: #00FF87;
+    --green-dark: #00C060;
+    --pitch: #0d1f0f;
+    --pitch-mid: #152818;
+    --pitch-light: #1e3a20;
+    --card: #111f13;
+    --card-border: rgba(0,255,135,0.12);
+    --text: #f0f4f0;
+    --text-muted: rgba(240,244,240,0.5);
+    --text-dim: rgba(240,244,240,0.25);
+    --p1: #00FF87;
+    --p2: #60CFFF;
+    --better: #00FF87;
+    --worse: #FF6B6B;
+  }
+
+  body {
+    background: var(--pitch);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Background pitch lines */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 79px, rgba(0,255,135,0.03) 79px, rgba(0,255,135,0.03) 80px),
+      repeating-linear-gradient(90deg, transparent, transparent 79px, rgba(0,255,135,0.03) 79px, rgba(0,255,135,0.03) 80px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap { max-width: 900px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+  /* Header */
+  header {
+    padding: 60px 0 40px;
+    text-align: center;
+    animation: fadeUp 0.7s ease both;
+  }
+
+  .logo-badge {
+    display: inline-block;
+    background: var(--green);
+    color: var(--pitch);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    padding: 5px 14px;
+    border-radius: 100px;
+    margin-bottom: 20px;
+    text-transform: uppercase;
+  }
+
+  header h1 {
+    font-family: 'DM Serif Display', Georgia, serif;
+    font-size: clamp(36px, 7vw, 64px);
+    font-weight: 400;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    margin-bottom: 14px;
+  }
+
+  header h1 em {
+    font-style: italic;
+    color: var(--green);
+  }
+
+  header p {
+    font-size: 15px;
+    color: var(--text-muted);
+    max-width: 420px;
+    margin: 0 auto;
+    line-height: 1.65;
+  }
+
+  /* Search section */
+  .search-section {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 16px;
+    align-items: end;
+    margin: 40px 0 32px;
+    animation: fadeUp 0.7s 0.1s ease both;
+  }
+
+  .vs-badge {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--card-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+    letter-spacing: 0.08em;
+    flex-shrink: 0;
+    align-self: flex-end;
+    margin-bottom: 2px;
+  }
+
+  .search-group { position: relative; }
+
+  .search-group label {
+    display: block;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+
+  .search-group label span {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+    position: relative;
+    top: -1px;
+  }
+
+  .search-group:first-child label span { background: var(--p1); }
+  .search-group:last-child label span { background: var(--p2); }
+
+  .search-input {
+    width: 100%;
+    padding: 14px 18px;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    font-weight: 300;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .search-input::placeholder { color: var(--text-dim); }
+  .search-input:focus {
+    border-color: rgba(0,255,135,0.4);
+    box-shadow: 0 0 0 3px rgba(0,255,135,0.08);
+  }
+
+  .dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0; right: 0;
+    background: #1a2e1c;
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    z-index: 200;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    display: none;
+  }
+
+  .dropdown-item {
+    padding: 12px 18px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    transition: background 0.15s;
+  }
+  .dropdown-item:last-child { border-bottom: none; }
+  .dropdown-item:hover { background: rgba(0,255,135,0.06); }
+
+  .d-name { font-size: 14px; color: var(--text); }
+  .d-team { font-size: 12px; color: var(--text-muted); margin-left: 6px; }
+
+  .pos-badge {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    padding: 3px 9px;
+    border-radius: 100px;
+    text-transform: uppercase;
+  }
+  .pos-GKP { background: rgba(255,200,0,0.15); color: #FFD050; }
+  .pos-DEF { background: rgba(96,207,255,0.15); color: #60CFFF; }
+  .pos-MID { background: rgba(0,255,135,0.15); color: var(--green); }
+  .pos-FWD { background: rgba(255,107,107,0.15); color: #FF8A8A; }
+
+  /* Comparison grid */
+  .comparison {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    animation: fadeUp 0.7s 0.2s ease both;
+  }
+
+  .player-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    padding: 24px;
+    transition: border-color 0.3s;
+  }
+
+  .player-card.p1 { border-top: 3px solid var(--p1); }
+  .player-card.p2 { border-top: 3px solid var(--p2); }
+
+  .placeholder-card {
+    background: var(--card);
+    border: 1px dashed rgba(255,255,255,0.1);
+    border-radius: 16px;
+    padding: 60px 24px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .player-header { margin-bottom: 20px; }
+  .player-name {
+    font-family: 'DM Serif Display', Georgia, serif;
+    font-size: 24px;
+    font-weight: 400;
+    color: var(--text);
+    line-height: 1.1;
+    margin-bottom: 6px;
+  }
+  .player-sub {
+    font-size: 13px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .big-pts {
+    text-align: center;
+    margin: 16px 0;
+    padding: 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.06);
+    background: rgba(255,255,255,0.03);
+  }
+  .big-pts-num {
+    font-family: 'DM Serif Display', serif;
+    font-size: 48px;
+    line-height: 1;
+  }
+  .p1 .big-pts-num { color: var(--p1); }
+  .p2 .big-pts-num { color: var(--p2); }
+  .big-pts-label { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-dim); margin-top: 4px; }
+
+  .price-row {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .price-chip {
+    font-size: 13px;
+    color: var(--text-muted);
+    background: rgba(255,255,255,0.05);
+    padding: 4px 12px;
+    border-radius: 100px;
+  }
+
+  .section-label {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin: 16px 0 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 7px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .stat-row:last-child { border-bottom: none; }
+  .stat-label { font-size: 13px; color: var(--text-muted); }
+  .stat-value { font-size: 14px; font-weight: 400; color: var(--text); }
+  .stat-value.better { color: var(--better); }
+  .stat-value.worse { color: var(--worse); }
+
+  /* Verdict */
+  .verdict {
+    margin-top: 20px;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    padding: 24px;
+    animation: fadeUp 0.5s ease both;
+  }
+
+  .verdict-head {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 12px;
+  }
+
+  .verdict-text {
+    font-size: 15px;
+    color: var(--text);
+    line-height: 1.7;
+    margin-bottom: 20px;
+  }
+
+  .score-row {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .score-box {
+    background: rgba(255,255,255,0.04);
+    border-radius: 12px;
+    padding: 14px;
+    text-align: center;
+  }
+  .score-box .s-name { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+  .score-box .s-num {
+    font-family: 'DM Serif Display', serif;
+    font-size: 36px;
+    line-height: 1;
+  }
+  .score-box.p1-score .s-num { color: var(--p1); }
+  .score-box.p2-score .s-num { color: var(--p2); }
+
+  .score-divider {
+    font-size: 20px;
+    color: var(--text-dim);
+    text-align: center;
+  }
+
+  .winner-label {
+    text-align: center;
+    margin-top: 16px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .winner-label strong { color: var(--green); font-weight: 500; }
+
+  /* Footer */
+  footer {
+    text-align: center;
+    padding: 48px 0 40px;
+    font-size: 12px;
+    color: var(--text-dim);
+    animation: fadeUp 0.7s 0.3s ease both;
+  }
+  footer a { color: var(--green); text-decoration: none; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(18px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 600px) {
+    .search-section { grid-template-columns: 1fr; }
+    .vs-badge { display: none; }
+    .comparison { grid-template-columns: 1fr; }
+    .score-row { grid-template-columns: 1fr auto 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header>
+    <div class="logo-badge">FPL Scout</div>
+    <h1>Pick your <em>best</em><br>fantasy player</h1>
+    <p>Compare any two Premier League players with live 2024/25 season data. Make smarter FPL decisions.</p>
+  </header>
+
+  <div class="search-section">
+    <div class="search-group">
+      <label><span></span>Player 1</label>
+      <input class="search-input" id="search1" placeholder="e.g. Salah, Haaland…" autocomplete="off" />
+      <div class="dropdown" id="drop1"></div>
+    </div>
+    <div class="vs-badge">VS</div>
+    <div class="search-group">
+      <label><span></span>Player 2</label>
+      <input class="search-input" id="search2" placeholder="e.g. Palmer, Saka…" autocomplete="off" />
+      <div class="dropdown" id="drop2"></div>
+    </div>
+  </div>
+
+  <div class="comparison" id="comparison">
+    <div class="placeholder-card">Search for a player<br>above to get started</div>
+    <div class="placeholder-card">Search for a second player<br>to compare</div>
+  </div>
+
+  <div id="verdict-area"></div>
+
+  <footer>
+    Built with live data from the <a href="https://fantasy.premierleague.com" target="_blank">Fantasy Premier League API</a> &nbsp;·&nbsp;
+    Data refreshes each gameweek &nbsp;·&nbsp; Made by David Barbosa
+  </footer>
+
+</div>
+
+<script>
+  let allPlayers = [], teams = {}, selected = [null, null];
+  const positions = {1:'GKP',2:'DEF',3:'MID',4:'FWD'};
+
+  async function loadData() {
+    try {
+      const r = await fetch('https://corsproxy.io/?url=https://fantasy.premierleague.com/api/bootstrap-static/');
+      const d = await r.json();
+      d.teams.forEach(t => { teams[t.id] = t.short_name; });
+      allPlayers = d.elements.filter(p => p.minutes > 0).map(p => ({
+        id: p.id,
+        name: p.web_name,
+        full: p.first_name + ' ' + p.second_name,
+        team: teams[p.team] || '?',
+        pos: positions[p.element_type],
+        price: (p.now_cost / 10).toFixed(1),
+        now_cost: p.now_cost,
+        pts: p.total_points,
+        ppg: parseFloat(p.points_per_game),
+        form: parseFloat(p.form),
+        mins: p.minutes,
+        goals: p.goals_scored,
+        assists: p.assists,
+        clean_sheets: p.clean_sheets,
+        bonus: p.bonus,
+        ict: parseFloat(p.ict_index),
+        influence: parseFloat(p.influence),
+        creativity: parseFloat(p.creativity),
+        threat: parseFloat(p.threat),
+        selected_pct: parseFloat(p.selected_by_percent),
+        saves: p.saves || 0,
+        yellow: p.yellow_cards,
+        red: p.red_cards,
+      }));
+    } catch(e) {
+      document.getElementById('comparison').innerHTML = `<div class="placeholder-card" style="grid-column:1/-1;color:#FF8A8A;">Could not load FPL data — try refreshing the page.</div>`;
+    }
+  }
+
+  function renderDropdown(items, dropId, idx) {
+    const drop = document.getElementById(dropId);
+    if (!items.length) { drop.style.display = 'none'; return; }
+    drop.innerHTML = items.slice(0, 7).map(p =>
+      `<div class="dropdown-item" data-id="${p.id}">
+        <div><span class="d-name">${p.name}</span><span class="d-team">${p.team}</span></div>
+        <span class="pos-badge pos-${p.pos}">${p.pos}</span>
+      </div>`
+    ).join('');
+    drop.style.display = 'block';
+    drop.querySelectorAll('.dropdown-item').forEach(el => {
+      el.addEventListener('click', () => {
+        const player = allPlayers.find(p => p.id == el.dataset.id);
+        selected[idx] = player;
+        drop.style.display = 'none';
+        document.getElementById('search' + (idx+1)).value = player.name;
+        renderAll();
+      });
+    });
+  }
+
+  function statLine(label, v1, v2, higherBetter=true) {
+    let better = -1;
+    if (v1 !== v2) better = higherBetter ? (v1 > v2 ? 0 : 1) : (v1 < v2 ? 0 : 1);
+    return { label, v1, v2, better };
+  }
+
+  function renderCard(p, idx) {
+    if (!p) {
+      return `<div class="placeholder-card">Select player ${idx+1} above</div>`;
+    }
+    const opp = selected[idx === 0 ? 1 : 0];
+    const cls = idx === 0 ? 'p1' : 'p2';
+
+    let statsHtml = '';
+    if (opp) {
+      const stats = [
+        statLine('Total points', p.pts, opp.pts),
+        statLine('Points per game', p.ppg, opp.ppg),
+        statLine('Form (last 5 GW)', p.form, opp.form),
+        statLine('Goals', p.goals, opp.goals),
+        statLine('Assists', p.assists, opp.assists),
+        statLine('Bonus points', p.bonus, opp.bonus),
+        statLine('ICT index', p.ict, opp.ict),
+        statLine('Influence', p.influence, opp.influence),
+        statLine('Threat', p.threat, opp.threat),
+        statLine('Selected by %', p.selected_pct, opp.selected_pct),
+        statLine('Minutes', p.mins, opp.mins),
+        statLine('Yellow cards', p.yellow, opp.yellow, false),
+      ];
+      statsHtml = stats.map(s => {
+        const myVal = idx === 0 ? s.v1 : s.v2;
+        const cls2 = s.better === idx ? 'better' : s.better === -1 ? '' : 'worse';
+        return `<div class="stat-row"><span class="stat-label">${s.label}</span><span class="stat-value ${cls2}">${myVal}</span></div>`;
+      }).join('');
+    } else {
+      const rows = [
+        ['Total points', p.pts], ['Points per game', p.ppg], ['Form', p.form],
+        ['Goals', p.goals], ['Assists', p.assists], ['Bonus pts', p.bonus],
+        ['ICT index', p.ict], ['Selected by', p.selected_pct + '%'], ['Minutes', p.mins],
+      ];
+      statsHtml = rows.map(([l,v]) => `<div class="stat-row"><span class="stat-label">${l}</span><span class="stat-value">${v}</span></div>`).join('');
+    }
+
+    return `<div class="player-card ${cls}">
+      <div class="player-header">
+        <div class="player-name">${p.name}</div>
+        <div class="player-sub">
+          <span class="pos-badge pos-${p.pos}">${p.pos}</span>
+          <span>${p.team}</span>
+        </div>
+      </div>
+      <div class="price-row">
+        <span class="price-chip">£${p.price}m</span>
+        <span class="price-chip">${p.selected_pct}% owned</span>
+      </div>
+      <div class="big-pts">
+        <div class="big-pts-num">${p.pts}</div>
+        <div class="big-pts-label">total FPL points</div>
+      </div>
+      <div class="section-label">Season stats</div>
+      ${statsHtml}
+    </div>`;
+  }
+
+  function renderAll() {
+    const [p1, p2] = selected;
+    document.getElementById('comparison').innerHTML = renderCard(p1, 0) + renderCard(p2, 1);
+
+    if (!p1 || !p2) { document.getElementById('verdict-area').innerHTML = ''; return; }
+
+    const stats = [
+      statLine('Total points', p1.pts, p2.pts),
+      statLine('Points per game', p1.ppg, p2.ppg),
+      statLine('Form', p1.form, p2.form),
+      statLine('Goals', p1.goals, p2.goals),
+      statLine('Assists', p1.assists, p2.assists),
+      statLine('Bonus points', p1.bonus, p2.bonus),
+      statLine('ICT index', p1.ict, p2.ict),
+      statLine('Influence', p1.influence, p2.influence),
+      statLine('Threat', p1.threat, p2.threat),
+      statLine('Selected by %', p1.selected_pct, p2.selected_pct),
+      statLine('Minutes', p1.mins, p2.mins),
+      statLine('Yellow cards', p1.yellow, p2.yellow, false),
+    ];
+
+    const scores = [0, 0];
+    stats.forEach(s => { if (s.better !== -1) scores[s.better]++; });
+    const winner = scores[0] > scores[1] ? p1 : scores[1] > scores[0] ? p2 : null;
+    const form_leader = p1.form > p2.form ? p1 : p2;
+    const ppg_diff = Math.abs(p1.ppg - p2.ppg).toFixed(1);
+    const priceDiff = (Math.abs(p1.now_cost - p2.now_cost) / 10).toFixed(1);
+    const cheaper = p1.now_cost < p2.now_cost ? p1 : p2;
+
+    let text = '';
+    if (winner) {
+      text = `<strong>${winner.name}</strong> comes out ahead, winning ${Math.max(...scores)} of ${stats.length} tracked metrics. `;
+      if (parseFloat(ppg_diff) >= 0.3) text += `The ${ppg_diff} point-per-game gap is significant over a full 38-game season. `;
+      text += `${form_leader.name} is in better current form (${form_leader.form}). `;
+      if (parseFloat(priceDiff) > 0) text += `${cheaper.name} is £${priceDiff}m cheaper, freeing up budget elsewhere in your squad.`;
+    } else {
+      text = `These two are closely matched — neither player dominates the metrics. Focus on upcoming fixtures and injury news to break the tie. ${form_leader.name} has a slight form edge right now.`;
+    }
+
+    document.getElementById('verdict-area').innerHTML = `
+      <div class="verdict">
+        <div class="verdict-head">Analyst verdict</div>
+        <div class="verdict-text">${text}</div>
+        <div class="score-row">
+          <div class="score-box p1-score">
+            <div class="s-name">${p1.name}</div>
+            <div class="s-num">${scores[0]}</div>
+          </div>
+          <div class="score-divider">–</div>
+          <div class="score-box p2-score">
+            <div class="s-name">${p2.name}</div>
+            <div class="s-num">${scores[1]}</div>
+          </div>
+        </div>
+        ${winner ? `<div class="winner-label">Recommended pick: <strong>${winner.name}</strong></div>` : '<div class="winner-label">Too close to call — check fixtures</div>'}
+      </div>`;
+  }
+
+  function setupSearch(inputId, dropId, idx) {
+    const input = document.getElementById(inputId);
+    const drop = document.getElementById(dropId);
+    input.addEventListener('input', () => {
+      const q = input.value.toLowerCase().trim();
+      if (q.length < 2) { drop.style.display = 'none'; return; }
+      const res = allPlayers.filter(p => p.name.toLowerCase().includes(q) || p.full.toLowerCase().includes(q));
+      renderDropdown(res, dropId, idx);
+    });
+    document.addEventListener('click', e => {
+      if (!input.contains(e.target) && !drop.contains(e.target)) drop.style.display = 'none';
+    });
+  }
+
+  setupSearch('search1', 'drop1', 0);
+  setupSearch('search2', 'drop2', 1);
+  loadData();
+</script>
+</body>
+</html>
